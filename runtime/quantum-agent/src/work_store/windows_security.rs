@@ -49,6 +49,10 @@ pub(super) fn open_rename_handle(path: &Path, access: u32) -> Result<File> {
     open_handle_with_share(path, true, access, true)
 }
 
+pub(super) fn open_rename_file_handle(path: &Path, access: u32) -> Result<File> {
+    open_handle_with_share(path, false, access, true)
+}
+
 fn open_handle_with_share(
     path: &Path,
     directory: bool,
@@ -436,7 +440,7 @@ fn private_descriptor(directory: bool) -> Result<LocalSecurityDescriptor> {
     Ok(LocalSecurityDescriptor(pointer))
 }
 
-fn user_sid() -> Result<String> {
+pub(crate) fn user_sid() -> Result<String> {
     token_sid(TokenUser)
 }
 

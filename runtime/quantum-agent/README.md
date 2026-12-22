@@ -102,8 +102,14 @@ Workflow middleware pins the selected execution contract. Live persistent-plan
 and CLI/TUI resume behavior remain v3 gates.
 The `search` module ports the Python search session and receipt checkpoint
 records, task-event merge rules, plan review, and objective readiness. The
-coordinator does not yet register the SearchRuntime middleware or artifact
-tools. These records do not make Python checkpoints resumable in Rust.
+coordinator registers `SearchCheckpointMiddleware` and the checkpoint-owned
+`inspect_artifacts`, `create_artifact`, `edit_artifact`, `commit_artifact`, and
+`publish_artifacts` tools for an eligible search session. Mutation updates the
+protected registry and leaves `materialized` false. `publish_artifacts` fails
+closed until an admitted OpenShell workspace publisher exists. The middleware
+rejects a model turn that combines mutations or combines a mutation with
+`task()`. An unmaterialized registry blocks later task dispatch. These records
+do not make Python checkpoints resumable in Rust.
 
 `ModelOverrideMiddleware` is mounted in the model-override slot. It accepts
 the global `model_override` state/context value or a role entry in
@@ -262,7 +268,12 @@ explicit model for every role. In `litellm` route mode, even that explicit
 model must appear in the proxy's authenticated `/v1/models` list. Direct mode
 uses an explicit model without proxy inventory. For Python-compatible role defaults, leave that
 variable unset, point the base URL at a LiteLLM proxy with its model aliases
-registered, and set `DECEPTICON_QUANTUM_MODEL_ROUTE_MODE=litellm`. The Rust
+registered, and set `DECEPTICON_QUANTUM_MODEL_ROUTE_MODE=litellm`. The shared
+model route requires HTTPS for remote endpoints. Numeric loopback HTTP is
+allowed for local models, and `http://litellm:4000/v1` is allowed only in
+LiteLLM mode for the bundled private Compose service. Other remote HTTP
+endpoints are rejected before the model key is read.
+The Rust
 server then reads the proxy's authenticated model list and selects registered
 aliases using `DECEPTICON_MODEL_PROFILE` (`eco`, `max`, or `test`),
 `DECEPTICON_AUTH_PRIORITY`, and
@@ -346,11 +357,22 @@ their counts. It never prints checkpoint values, messages, metadata, API
 addresses, or thread IDs. It does not modify either service or decode `.pckl`
 files. The report's `migration_supported` field remains `false`: an idle
 thread with matching key names is still not proven safe to resume in Rust.
-An API error, changed thread, changed target schema, or duplicate thread ID
-across pages ends the audit without a partial report. Pagination has no
+An API error, changed thread, mismatched requested and returned thread ID,
+or duplicate thread UUID ends the audit without a partial report. The audit
+also rechecks the Quantum assistant ID and full state schema before reporting,
+including changes that retain the same state key names. Pagination has no
 snapshot guarantee, so a thread deleted or inserted while the audit runs can
 still be missed; stop runs and avoid thread changes during the inventory.
 Keep the Python checkpoint volume and host workspaces intact for rollback.
+
+The separate desktop WorkStore SQLite index checks the upgraded schema and
+saved intake records before committing a migration. If those checks fail,
+startup refuses the inconsistent index without committing the schema change.
+The `v3_` cases in `tests/work_store.rs` exercise that failure and reopen a
+separate offline SQLite snapshot to check saved chat and unsent draft recovery.
+The [Linux rollback rehearsal](../../docs/verification/work-store-sqlite-rollback-20261218.md)
+also reopened a restored schema v3 snapshot with the previous executable and
+verified what happened to writes made after the snapshot.
 
 ## Read-only Rust local session metadata
 
